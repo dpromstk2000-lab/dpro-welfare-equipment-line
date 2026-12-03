@@ -12,7 +12,7 @@ concurrency:
 jobs:
   isolated-qa:
     if: github.repository == 'dpromstk2000-lab/dpro-welfare-equipment-line'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -370,6 +370,9 @@ jobs:
           git status --short
       - name: Calendar logic tests
         run: node "$RUNNER_TEMP/welfare-r1/pure-test.cjs" "$GITHUB_WORKSPACE/welfare-brush-r1.js"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Set up isolated browser
         run: |
           python -m pip install playwright==1.51.0
