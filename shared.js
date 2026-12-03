@@ -194,8 +194,8 @@
       try {
         if (window.DPRO_API) {
           await window.DPRO_API.login(code);
-        } else if (code !== cfg.adminCode) {
-          throw new Error("管理コードが一致しません。");
+        } else {
+          throw new Error("認証APIを読み込めません。再読み込みしてください。");
         }
         unlock();
       } catch (apiError) {
@@ -322,8 +322,8 @@
     setupDemoActions();
     setupPhoneDemo();
     renderEquipment();
-    renderVisits();
-    renderDashboard();
+    const liveDashboardPage = ["owner.html", "owner-ipad.html"].includes(location.pathname.split("/").pop());
+    if (!liveDashboardPage) { renderVisits(); renderDashboard(); }
   });
 
   window.DPRO = Object.freeze({

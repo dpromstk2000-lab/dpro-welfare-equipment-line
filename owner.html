@@ -8,6 +8,7 @@
   <title>オーナーPC管理｜DPRO 福祉用具レンタル・販売 LINE</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="tutorial.css">
+  <link rel="stylesheet" href="welfare-brush-r1.css?v=20261203-r1">
 </head>
 <body>
 <header class="site-header">
@@ -55,10 +56,10 @@
     </section>
 
     <section class="section grid grid--4">
-      <article class="card metric"><span>新規相談</span><strong data-summary="newInquiries">0</strong><span>件</span></article>
-      <article class="card metric"><span>本日の訪問</span><strong data-summary="todayVisits">0</strong><span>件</span></article>
-      <article class="card metric"><span>期限接近</span><strong data-summary="monitoringDue">0</strong><span>件</span></article>
-      <article class="card metric"><span>修理対応中</span><strong data-summary="openRepairs">0</strong><span>件</span></article>
+      <article class="card metric"><span>未完了相談</span><strong data-summary="newInquiries">—</strong><span>件</span></article>
+      <article class="card metric"><span>本日の訪問</span><strong data-summary="todayVisits">—</strong><span>件</span></article>
+      <article class="card metric"><span>期限接近・超過</span><strong data-summary="monitoringDue">—</strong><span>件</span></article>
+      <article class="card metric"><span>修理対応中</span><strong data-summary="openRepairs">—</strong><span>件</span></article>
     </section>
 
     <section class="section owner-layout" data-tabs>
@@ -80,13 +81,8 @@
             <div data-visit-list></div>
           </article>
           <article class="card section">
-            <p class="eyebrow">ALERT</p><h2>確認が必要な項目</h2>
-            <div class="check-list">
-              <div class="check-row"><span>モニタリング期限が7日以内</span><span class="status status--warning">6件</span></div>
-              <div class="check-row"><span>回収後、消毒未完了</span><span class="status status--danger">3台</span></div>
-              <div class="check-row"><span>貸与・販売の選択説明が未記録</span><span class="status status--warning">1件</span></div>
-              <div class="check-row"><span>支払期限を超過した請求</span><span class="status status--danger">0件</span></div>
-            </div>
+            <p class="eyebrow">ALERT</p><h2>関連業務の確認</h2>
+            <div class="check-list"><p class="help">認証後に関連業務への入口を表示します。</p></div>
           </article>
         </section>
 
@@ -388,7 +384,7 @@
         <section class="panel" data-panel="visits" hidden>
           <article class="card">
             <div class="split-heading">
-              <div><p class="eyebrow">VISITS</p><h2>訪問・配送予定</h2></div>
+              <div><p class="eyebrow">VISITS</p><h2>本日の全訪問（取得分）</h2></div>
               <a class="button button--primary button--small" href="staff.html">配送・設置画面</a>
             </div>
             <div data-visit-list></div>
@@ -464,5 +460,6 @@
 <script src="planning.js"></script>
 <script src="tutorial.js"></script>
 <script src="welfare-demo-entry.js?v=20261127-r1"></script>
+<script src="welfare-brush-r1.js?v=20261203-r1"></script>
 </body>
 </html>
