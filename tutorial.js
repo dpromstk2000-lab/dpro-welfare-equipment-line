@@ -1,147 +1,61 @@
-(() => {
-  "use strict";
-  const PREFIX="dpro_tutorial_welfare_";
-  const KEYS=Object.freeze({
-    step:`${PREFIX}first10_step`,
-    status:`${PREFIX}first10_status`,
-    positions:`${PREFIX}card_position`,
-    lastRoute:`${PREFIX}last_route`
-  });
-  const STEPS=Object.freeze([
-    {n:1,page:"member.html",anchor:"member-summary",selector:"main .hero",title:"利用状況の全体像",text:"まず現在の利用状況を確認します。利用中用具、次回訪問、対応中の相談が最初に見える構成です。"},
-    {n:2,page:"member.html",anchor:"member-equipment",selector:"[data-equipment-list]",closest:".card",title:"利用中用具と相談導線",text:"利用中の用具と次回確認日を見ます。追加・交換、不具合、予定変更はここから相談導線へ進めます。"},
-    {n:3,page:"inquiry.html",query:"?type=exchange",anchor:"public-inquiry-form",selector:"#public-inquiry-form",title:"公開相談受付",text:"相談者、相談種別、連絡先、相談内容を入力して送る画面です。First10では実データを入力・送信せず、項目だけ確認します。",safety:"First10は相談フォームを送信しません。実在する個人情報も入力しないでください。"},
-    {n:4,page:"planning.html",anchor:"planning-login",selector:"[data-admin-gate]",title:"専門職画面の管理認証",text:"専門職画面は管理認証後に開きます。デモでは管理コード1234を入力し、Enterまたは「開く」で進みます。",loginStep:true},
-    {n:5,page:"planning.html",anchor:"planning-progress",selector:".planning-progress",title:"アセスメント・計画の流れ",text:"利用者 → アセスメント → 計画 → 用具選定 → 説明・同意の5段階です。First10では流れを確認し、保存・完了操作は行いません。",safety:"保存・完了・有効化は押しません。"},
-    {n:6,page:"contract.html",anchor:"contract-progress",selector:".contract-progress",title:"契約・納品準備の流れ",text:"有効計画 → 契約作成 → 説明・同意 → 個体割当 → 納品予定の順です。契約や納品データはFirst10では作成しません。",safety:"契約作成・同意・納品予定の登録は行いません。"},
-    {n:7,page:"staff.html",anchor:"delivery-flow",selector:".delivery-safety-flow",title:"配送・設置の安全フロー",text:"積込確認 → 出発 → 到着 → 設置確認 → 納品完了の順です。安全確認が揃ってから貸与開始になります。",safety:"First10は配送状態や貸与状態を変更しません。"},
-    {n:8,page:"aftercare.html",anchor:"aftercare-flow",selector:".aftercare-flow",title:"モニタリング・保守",text:"モニタリング → 対応判断 → 訪問対応 → 回収後処理 → 再貸出可能までを追います。転倒・けが・重大破損時は安全確保を優先します。",safety:"修理・交換・返却・回収後処理は説明だけです。"},
-    {n:9,page:"billing.html",anchor:"billing-flow",selector:".billing-flow",title:"請求・入金",text:"請求生成 → エラー検証 → 締め → 請求発行 → 入金管理の順です。First10では請求生成や入金登録を実行しません。",safety:"請求生成・締め・入金登録などの更新操作は行いません。"},
-    {n:10,page:"operations.html",anchor:"operations-readiness",selector:"#operations-readiness",title:"運用最終確認",text:"最後に導入・日常運用の準備状況を確認します。事業所設定、スタッフ権限、通知、帳票、監査、system-checkが運用管理の入口です。",safety:"設定保存・権限変更・通知送信などはFirst10から実行しません。"}
-  ]);
-  const state={card:null,highlight:null,entry:null,guideEntry:null,target:null,step:1,active:false,opener:null,drag:null,observer:null,raf:0};
-
-  function pageName(){return(location.pathname.split("/").pop()||"index.html").toLowerCase()}
-  function readStep(){const n=Number(localStorage.getItem(KEYS.step)||"1");return Math.min(10,Math.max(1,Number.isFinite(n)?n:1))}
-  function readStatus(){return localStorage.getItem(KEYS.status)||"new"}
-  function setProgress(step,status="active"){state.step=Math.min(10,Math.max(1,Number(step)||1));localStorage.setItem(KEYS.step,String(state.step));localStorage.setItem(KEYS.status,status);localStorage.setItem(KEYS.lastRoute,`${pageName()}${location.search}`);updateEntry()}
-  function getPositions(){try{return JSON.parse(localStorage.getItem(KEYS.positions)||"{}")||{}}catch{return{}}}
-  function positionKey(){return`${pageName()}:${state.step}`}
-  function savePosition(x,y){const p=getPositions();p[positionKey()]={x:Math.round(x),y:Math.round(y)};localStorage.setItem(KEYS.positions,JSON.stringify(p))}
-  function clearTutorialState(){Object.values(KEYS).forEach(k=>localStorage.removeItem(k))}
-  function routeFor(step){const i=STEPS[step-1];return`${i.page}${i.query||""}`}
-  function goToStep(step,replace=false){
-    const next=STEPS[step-1];setProgress(step,"active");
-    if(pageName()!==next.page||(next.query&&location.search!==next.query)){
-      const u=new URL(routeFor(step),location.href);replace?location.replace(u.href):location.href=u.href;return true
-    }
-    renderStep();return false
-  }
-  function resolveTarget(item){
-    let t=document.querySelector(item.selector);
-    if(t&&item.closest)t=t.closest(item.closest)||t;
-    if(t)t.setAttribute("data-tutorial-anchor",item.anchor);
-    return t
-  }
-  function createUi(){
-    if(state.card)return;
-    const h=document.createElement("div");h.className="dpro-tutorial-highlight";h.hidden=true;h.setAttribute("aria-hidden","true");
-    const c=document.createElement("section");c.className="dpro-tutorial-card";c.hidden=true;c.setAttribute("role","dialog");c.setAttribute("aria-modal","false");c.setAttribute("aria-label","DPRO First10 チュートリアル");
-    c.innerHTML=`<div class="dpro-tutorial-handle" tabindex="0" role="group" aria-label="チュートリアルカード移動ハンドル。矢印キーでも移動できます"><span>First10</span><small>ドラッグして移動</small></div>
-      <div class="dpro-tutorial-body"><div class="dpro-tutorial-progress"><span data-tutorial-progress></span><span data-tutorial-persona></span></div>
-      <h2 data-tutorial-title tabindex="-1"></h2><p data-tutorial-text></p><div class="dpro-tutorial-safety" data-tutorial-safety hidden></div>
-      <div class="dpro-tutorial-complete" data-tutorial-complete hidden></div><div class="dpro-tutorial-controls">
-      <button type="button" data-tutorial-close>閉じる</button><button type="button" data-tutorial-back>戻る</button>
-      <button type="button" class="is-primary" data-tutorial-next>次へ</button><button type="button" class="is-muted" data-tutorial-skip>スキップ</button>
-      <button type="button" class="is-muted" data-tutorial-replay>最初から</button><a href="guide-center.html" data-tutorial-guide hidden>Guide Center</a></div></div>`;
-    const e=document.createElement("button");e.type="button";e.className="dpro-tutorial-entry";e.setAttribute("aria-label","First10チュートリアルを開く");
-    let g=null;if(pageName()!=="guide-center.html"){g=document.createElement("a");g.className="dpro-guide-entry";g.href="guide-center.html";g.textContent="Guide Center";g.setAttribute("aria-label","Guide Centerを開く")}
-    document.body.append(h,c);if(g)document.body.append(g);document.body.append(e);state.card=c;state.highlight=h;state.entry=e;state.guideEntry=g;
-    const handle=c.querySelector(".dpro-tutorial-handle");handle.addEventListener("pointerdown",startDrag);handle.addEventListener("keydown",keyboardMove);
-    c.querySelector("[data-tutorial-close]").addEventListener("click",()=>closeTour("paused"));
-    c.querySelector("[data-tutorial-back]").addEventListener("click",previous);
-    c.querySelector("[data-tutorial-next]").addEventListener("click",next);
-    c.querySelector("[data-tutorial-skip]").addEventListener("click",()=>closeTour("skipped"));
-    c.querySelector("[data-tutorial-replay]").addEventListener("click",replay);
-    e.addEventListener("click",ev=>{state.opener=ev.currentTarget;readStatus()==="complete"?replay():resume()});
-    document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&state.active){ev.preventDefault();ev.stopPropagation();closeTour("paused")}},true);
-    document.addEventListener("dpro-admin-ready",onAdminReady);
-    window.addEventListener("resize",scheduleLayout);window.addEventListener("orientationchange",scheduleLayout);window.addEventListener("scroll",scheduleLayout,true);
-    window.visualViewport?.addEventListener("resize",scheduleLayout);window.visualViewport?.addEventListener("scroll",scheduleLayout);
-    state.observer=new MutationObserver(scheduleLayout);state.observer.observe(document.documentElement,{childList:true,subtree:true});
-    updateEntry()
-  }
-  function updateEntry(){
-    if(!state.entry)return;const s=readStatus(),n=readStep();
-    if(s==="complete"){state.entry.textContent="First10 再生"}else if(["active","paused","skipped"].includes(s)){state.entry.textContent=`First10 続き ${n}/10`}else{state.entry.textContent="First10 開始"}
-  }
-  function currentItem(){return STEPS[state.step-1]}
-  function maybeAdvanceAuthenticatedLogin(){
-    if(state.step!==4||pageName()!=="planning.html")return false;
-    const g=document.querySelector("[data-admin-gate]"),p=document.querySelector("[data-protected-area]");
-    if(Boolean((g&&g.hidden)||(p&&!p.hidden))){setProgress(5,"active");state.step=5;return true}return false
-  }
-  function onAdminReady(){if(!state.active||state.step!==4||pageName()!=="planning.html")return;setProgress(5,"active");setTimeout(renderStep,40)}
-  function renderStep(){
-    if(!state.active)return;if(maybeAdvanceAuthenticatedLogin()){setTimeout(renderStep,20);return}
-    const item=currentItem();if(pageName()!==item.page){goToStep(state.step,true);return}
-    const t=resolveTarget(item);state.target=t;
-    const q=s=>state.card.querySelector(s);
-    q("[data-tutorial-progress]").textContent=`STEP ${String(item.n).padStart(2,"0")} / 10`;
-    q("[data-tutorial-persona]").textContent=item.n<=3?"利用者・家族":item.n<=6?"専門職・事務":item.n===7?"配送・設置":item.n===8?"専門相談員":"事務・管理";
-    q("[data-tutorial-title]").textContent=item.title;q("[data-tutorial-text]").textContent=item.text;
-    const safety=q("[data-tutorial-safety]");safety.hidden=!item.safety;safety.textContent=item.safety||"";
-    q("[data-tutorial-complete]").hidden=true;q("[data-tutorial-back]").disabled=item.n===1;
-    const nb=q("[data-tutorial-next]");nb.hidden=false;nb.textContent=item.n===10?"完了":"次へ";q("[data-tutorial-guide]").hidden=true;
-    if(!t){safety.hidden=false;safety.textContent=item.loginStep?"管理認証後に自動で次のステップへ進みます。":"対象画面を読み込み中です。表示後に自動でハイライトします。"}else t.scrollIntoView({block:"center",inline:"nearest",behavior:"auto"});
-    state.card.hidden=false;document.body.classList.add("dpro-tutorial-open");layout();setTimeout(()=>q("[data-tutorial-title]")?.focus({preventScroll:true}),0)
-  }
-  function completeTour(){
-    setProgress(10,"complete");const q=s=>state.card.querySelector(s),done=q("[data-tutorial-complete]");
-    done.hidden=false;done.textContent="First10 完了。業務データは変更していません。";q("[data-tutorial-next]").hidden=true;q("[data-tutorial-guide]").hidden=false;
-    state.highlight.hidden=true;state.target=null;updateEntry()
-  }
-  function next(){state.step>=10?completeTour():goToStep(state.step+1)}
-  function previous(){if(state.step>1)goToStep(state.step-1)}
-  function closeTour(status="paused"){
-    const finalStatus=readStatus()==="complete"?"complete":status;
-    setProgress(state.step,finalStatus);state.active=false;state.card.hidden=true;state.highlight.hidden=true;state.target=null;document.body.classList.remove("dpro-tutorial-open");updateEntry();
-    if(state.opener&&document.contains(state.opener))state.opener.focus({preventScroll:true});else state.entry?.focus({preventScroll:true})
-  }
-  function resume(){
-    state.active=true;state.step=readStep();setProgress(state.step,"active");const i=currentItem();
-    if(pageName()!==i.page||(i.query&&location.search!==i.query)){location.href=new URL(routeFor(state.step),location.href).href;return}renderStep()
-  }
-  function replay(){clearTutorialState();state.step=1;state.active=true;setProgress(1,"active");if(pageName()!=="member.html"){location.href=new URL("member.html",location.href).href;return}renderStep()}
-  function startDrag(ev){
-    if(ev.button!==undefined&&ev.button!==0)return;const handle=ev.currentTarget,r=state.card.getBoundingClientRect();state.drag={pointerId:ev.pointerId,offsetX:ev.clientX-r.left,offsetY:ev.clientY-r.top};
-    handle.setPointerCapture?.(ev.pointerId);ev.preventDefault();
-    const move=m=>{if(!state.drag||m.pointerId!==state.drag.pointerId)return;const p=clampPosition(m.clientX-state.drag.offsetX,m.clientY-state.drag.offsetY);applyCardPosition(p.x,p.y);savePosition(p.x,p.y);m.preventDefault()};
-    const end=e=>{if(!state.drag||e.pointerId!==state.drag.pointerId)return;handle.releasePointerCapture?.(e.pointerId);state.drag=null;handle.removeEventListener("pointermove",move);handle.removeEventListener("pointerup",end);handle.removeEventListener("pointercancel",end)};
-    handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",end);handle.addEventListener("pointercancel",end)
-  }
-  function keyboardMove(ev){
-    const ks=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];if(!ks.includes(ev.key))return;ev.preventDefault();const r=state.card.getBoundingClientRect(),a=ev.shiftKey?40:10;let x=r.left,y=r.top;
-    if(ev.key==="ArrowLeft")x-=a;if(ev.key==="ArrowRight")x+=a;if(ev.key==="ArrowUp")y-=a;if(ev.key==="ArrowDown")y+=a;const p=clampPosition(x,y);applyCardPosition(p.x,p.y);savePosition(p.x,p.y)
-  }
-  function viewport(){const v=window.visualViewport;return{width:Math.max(1,v?.width||innerWidth||document.documentElement.clientWidth),height:Math.max(1,v?.height||innerHeight||document.documentElement.clientHeight),offsetLeft:v?.offsetLeft||0,offsetTop:v?.offsetTop||0}}
-  function clampPosition(x,y){const m=8,v=viewport(),r=state.card.getBoundingClientRect(),mx=v.offsetLeft+v.width-r.width-m,my=v.offsetTop+v.height-r.height-m;return{x:Math.min(Math.max(x,v.offsetLeft+m),Math.max(v.offsetLeft+m,mx)),y:Math.min(Math.max(y,v.offsetTop+m),Math.max(v.offsetTop+m,my))}}
-  function applyCardPosition(x,y){state.card.style.left=`${Math.round(x)}px`;state.card.style.top=`${Math.round(y)}px`;state.card.style.right="auto";state.card.style.bottom="auto"}
-  function defaultCardPosition(tr){const m=12,v=viewport(),cr=state.card.getBoundingClientRect(),below=v.offsetTop+v.height-tr.bottom,above=tr.top-v.offsetTop;let y;if(below>=cr.height+m)y=tr.bottom+m;else if(above>=cr.height+m)y=tr.top-cr.height-m;else y=v.offsetTop+v.height-cr.height-m;let x=Math.min(Math.max(tr.left,v.offsetLeft+m),v.offsetLeft+v.width-cr.width-m);return clampPosition(x,y)}
-  function updateHighlight(){
-    if(!state.target||!document.contains(state.target)||state.target.hidden){state.highlight.hidden=true;return}
-    const r=state.target.getBoundingClientRect(),v=viewport(),l=Math.max(v.offsetLeft+2,r.left-4),t=Math.max(v.offsetTop+2,r.top-4),rr=Math.min(v.offsetLeft+v.width-2,r.right+4),b=Math.min(v.offsetTop+v.height-2,r.bottom+4);
-    if(rr<=l||b<=t){state.highlight.hidden=true;return}Object.assign(state.highlight.style,{left:`${Math.round(l)}px`,top:`${Math.round(t)}px`,width:`${Math.round(rr-l)}px`,height:`${Math.round(b-t)}px`});state.highlight.hidden=false
-  }
-  function layout(){
-    state.raf=0;if(!state.active||state.card.hidden)return;if(state.target&&document.contains(state.target))updateHighlight();else{const t=resolveTarget(currentItem());if(t)state.target=t;updateHighlight()}
-    const p=getPositions(),stored=p[positionKey()];let pos;if(stored&&Number.isFinite(stored.x)&&Number.isFinite(stored.y))pos=clampPosition(stored.x,stored.y);else if(state.target)pos=defaultCardPosition(state.target.getBoundingClientRect());else{const v=viewport(),r=state.card.getBoundingClientRect();pos=clampPosition(v.offsetLeft+v.width-r.width-12,v.offsetTop+v.height-r.height-12)}applyCardPosition(pos.x,pos.y)
-  }
-  function scheduleLayout(){if(!state.raf)state.raf=requestAnimationFrame(layout)}
-  function exposeApi(){window.DPRO_TUTORIAL=Object.freeze({start:replay,resume,replay,close:()=>closeTour("paused"),status:()=>({step:readStep(),status:readStatus()}),keys:KEYS});document.dispatchEvent(new CustomEvent("dpro-tutorial-ready"))}
-  function init(){
-    createUi();exposeApi();const p=new URLSearchParams(location.search),w=p.get("tutorial")==="1",s=readStatus();state.step=readStep();
-    if(pageName()==="guide-center.html"){state.active=false;updateEntry();return}if(w){replay();return}if(s==="active"){state.active=true;renderStep()}else updateEntry()
-  }
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init()
+/* R13C: read-only, page-local successor to the former cross-role First10.
+   No credential, API write, navigation, or data changes are performed by a tour. */
+(()=>{'use strict';
+if(window.__welfareR13CSupport)return;window.__welfareR13CSupport=true;
+const page=location.pathname.split('/').pop()||'index.html';
+const pages={ 'index.html':'family','member.html':'family','inquiry.html':'family','owner.html':'owner','owner-ipad.html':'specialist','planning.html':'specialist','contract.html':'specialist','aftercare.html':'specialist','billing.html':'office','operations.html':'owner','staff.html':'delivery','staff-login.html':'delivery','system-check.html':'owner' };
+if(!pages[page])return;
+const base='https://dpromstk2000-lab.github.io/dpro-welfare-equipment-line/';
+const data=()=>window.WELFARE_SUPPORT_DATA;
+const q=(s,r=document)=>r.querySelector(s),all=(s,r=document)=>[...r.querySelectorAll(s)];
+const visible=e=>Boolean(e&&e.isConnected&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e}
+function role(){const raw=window.DPRO_API?.getActor?.()?.role;return pages[page]==='family'?'family':raw&&data()?.[raw]&&raw!=='owner'?raw:pages[page]}
+let entry,dialog,notice,guide,print,green,tour,opening=null,scheduled=false;
+function button(text,action,cls){const e=el('button',cls,text);e.type='button';e.addEventListener('click',action);return e}
+function mount(){const side=q('.side-menu'),nav=q('[data-main-nav]');const target=side&&visible(side)?side:nav;if(!target)return;
+ if(entry.parentElement!==target||target.lastElementChild!==entry)target.append(entry);
+}
+function schedule(){if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;mount();if(tour&&!visible(tour.steps[tour.i].node))finish()})}
+function init(){if(!data()){const s=el('script');s.src='welfare-support-data.js?v=20261215-r13c';s.onload=init;s.onerror=()=>console.error('WELFARE support data unavailable');document.head.append(s);return}
+ entry=button('操作サポート',open,'ws-entry');entry.id='welfareSupportEntry';entry.setAttribute('aria-haspopup','dialog');
+ dialog=el('dialog','ws-modal');dialog.id='welfareSupportDialog';dialog.setAttribute('aria-labelledby','ws-title');const h=el('h2','','操作サポート');h.id='ws-title';const head=el('div','ws-head');head.append(h,button('閉じる',()=>dialog.close(),'ws-close'));const cards=el('div','ws-cards');
+ const make=(tag,color,title,desc,sub,icon)=>{const c=el(tag,'ws-card ws-'+color);c.append(el('span','ws-icon',icon),el('strong','',title),el('span','',desc),el('small','',sub));cards.append(c);return c};
+ guide=make('a','blue','役割別操作ガイド','調べる｜必要な業務の手順を確認','別タブで開く','▤');print=make('a','yellow','印刷用操作マニュアル','印刷する｜かんたん操作・詳細操作','別タブで開く','▧');green=make('button','green','体験型チュートリアル','覚える｜実際の画面で操作を学ぶ','閲覧専用DEMO','▷');green.type='button';cards.insertBefore(green,print);
+ for(const a of [guide,print]){a.target='_blank';a.rel='noopener noreferrer'}
+ notice=el('p','ws-notice');notice.setAttribute('role','status');dialog.append(head,el('p','','目的に合わせてお選びください。'),cards,notice);document.body.append(dialog);
+ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});
+ dialog.addEventListener('close',()=>{if(!tour&&opening){restoreStart(opening)}});
+ green.addEventListener('click',async()=>{if(green.disabled)return;const r=role();if(!isPublicDemo()){if(r==='viewer'||r==='manager'){notice.textContent='この権限専用の公開DEMOは確認できていません。役割別ガイドをご利用ください。';return}const url=new URL(data()[r].home,base);window.open(url.href,'_blank','noopener,noreferrer');notice.textContent='別タブの安全な公開DEMOで、ログイン後に操作サポートを開いてください。';return}
+ if(q('[data-protected-area]')?.hidden){notice.textContent='既存のDEMO認証を完了してから開始してください。';return}
+ green.disabled=true;notice.textContent='サーバーの閲覧専用条件を確認中…';try{if(!await safeDemo()){notice.textContent='安全条件を確認できないため開始しません。接続・DEMOの状態をご確認ください。';return}if(!dialog.open)return;startTour()}finally{green.disabled=false}});
+ mount();new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});document.addEventListener('dpro-admin-ready',schedule);window.addEventListener('resize',schedule);
+}
+function restoreStart(a){const nav=q('[data-main-nav]'),toggle=q('[data-nav-toggle]'),side=q('.side-menu');if(a.navOpen&&nav&&!nav.classList.contains('is-open')){nav.classList.add('is-open');toggle?.setAttribute('aria-expanded','true');toggle?.setAttribute('aria-label','メニューを閉じる')}entry?.focus({preventScroll:true});if(nav&&a.navOpen)nav.scrollTo({left:a.navLeft||0,top:a.navTop||0,behavior:'instant'});if(side)side.scrollTo({left:a.sideLeft||0,top:a.sideTop||0,behavior:'instant'});window.scrollTo({left:a.x,top:a.y,behavior:'instant'})}
+function open(){finish();const nav=q('[data-main-nav]'),side=q('.side-menu');opening={x:scrollX,y:scrollY,navOpen:nav?.classList.contains('is-open')===true,navTop:nav?.scrollTop||0,navLeft:nav?.scrollLeft||0,sideTop:side?.scrollTop||0,sideLeft:side?.scrollLeft||0};const r=role();guide.href='guide-center.html?role='+r;print.href='welfare-support-print.html?role='+r;notice.textContent='対象：'+data()[r].label+'｜公開DEMOは閲覧専用です。';dialog.showModal()}
+function isPublicDemo(){const c=window.DPRO_CONFIG;return location.origin===new URL(base).origin&&location.pathname.startsWith(new URL(base).pathname)&&c?.systemCode==='WELFARE-EQUIP'&&c.demoMode===true&&c.productionGuard===true&&c.officeCode==='dpro_welfare_equipment_demo'&&c.apiBaseUrl==='https://dpro-welfare-equipment-line-api.dpromstk2000.workers.dev'}
+async function safeDemo(){if(!isPublicDemo())return false;try{const r=await Promise.race([window.DPRO_API.request('/health',{method:'GET',admin:false}),new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),8000))]);return r?.ok===true&&r.office?.office_code===window.DPRO_CONFIG.officeCode&&r.office?.is_demo===true&&r.office?.production_guard===true&&r.office?.line_push_configured===false&&r.features?.demo_read_only===true&&r.features?.demo_prepare===false&&r.features?.public_inquiry===false}catch{return false}}
+function stepsForPage(){const r=role(),items=data()[r].items,local=items.filter(i=>i.url.split('?')[0]===page),steps=[],seen=new Set();
+ const add=(node,title,desc)=>{if(visible(node)&&!seen.has(node)){seen.add(node);steps.push({node,title,desc})}};
+ const main=q('[data-protected-area]')||q('main');if(!main)return steps;
+ if(r==='viewer'){const n=all('h1,h2,h3',main).find(visible);add(n,'許可された業務の閲覧','閲覧権限の範囲で対象画面を確認します。登録・変更・取消・送信は担当者へ依頼してください。');return steps}
+ if(page==='owner.html'||page==='operations.html'){
+   const menus=all('.side-menu [data-tab]');for(const n of menus){const name=n.textContent.trim(),item=local.find(i=>i.url.includes('view='+n.dataset.tab)||i.title===name)||items.find(i=>i.title.includes(name));add(n,name,item?.steps||'このメニューから'+name+'の業務を確認できます。')}
+ }else{
+   const headings=all('h1,h2,h3',main);for(const item of local){let n=headings.find(h=>visible(h)&&h.textContent.trim()===item.title);if(!n)n=headings.find(h=>visible(h)&&h.textContent.trim().includes(item.title));if(n)add(n,item.title,item.steps)}
+   // Preserve the former First10 workflow descriptions on their actual pages.
+   const flow={ 'planning.html':['.planning-progress','アセスメントから計画・用具選定・説明同意へ。完了済み記録は直接変更しません。'], 'contract.html':['.contract-progress','有効計画から契約・説明同意・個体割当・納品予定へ進みます。'], 'staff.html':['.delivery-safety-flow','積込・出発・到着・設置確認・納品完了の順です。'], 'aftercare.html':['.aftercare-flow','モニタリング・修理・交換・回収・消毒点検を順に確認。'], 'billing.html':['.billing-flow','請求生成・検証・締め・発行・入金管理の順です。'] }[page];
+   if(flow){const n=q(flow[0]);if(visible(n)){const anchor=all('h1,h2,h3',main).find(visible);add(anchor,'業務の流れ',flow[1])}}
+   if(!steps.length){const n=headings.find(visible);add(n,n?.textContent.trim()||'画面の確認',local[0]?.steps||'現在の画面を確認し、権限のある業務のみ利用してください。')}
+ }return steps}
+function finish(){if(!tour)return;const a=tour;tour=null;a.card.remove();a.highlight.remove();window.removeEventListener('resize',a.layout);window.removeEventListener('scroll',a.layout,true);document.removeEventListener('keydown',a.key,true);document.removeEventListener('click',a.outside,true);restoreStart(a.start)}
+function startTour(){const steps=stepsForPage();if(!steps.length){notice.textContent='現在の画面に表示できる対象がありません。';return}const start=opening||{x:scrollX,y:scrollY};const card=el('section','ws-tour'),highlight=el('div','ws-highlight');card.setAttribute('role','dialog');card.setAttribute('aria-label','体験型チュートリアル');highlight.setAttribute('aria-hidden','true');const handle=el('div','ws-drag','体験型チュートリアル｜移動');handle.tabIndex=0;handle.setAttribute('aria-label','ドラッグまたは矢印キーで説明カードを移動');const body=el('div','ws-tour-body'),title=el('h3'),desc=el('p'),controls=el('div','ws-controls');body.append(title,desc,el('p','ws-notice','閲覧専用：登録・変更・送信は実行しません。'));card.append(handle,body,controls);const a={card,highlight,steps,i:0,start,drag:null,pointer:null};tour=a;dialog.close();const nav=q('[data-main-nav]');if(nav?.classList.contains('is-open')){nav.classList.remove('is-open');q('[data-nav-toggle]')?.setAttribute('aria-expanded','false')}document.body.append(highlight,card);
+ const back=button('前へ',()=>{if(a.i>0){a.i--;show()} }),next=button('次へ',()=>{if(a.i===steps.length-1)finish();else{a.i++;show()}}),close=button('閉じる',finish);controls.append(back,next,close);
+ const clamp=(x,y,w,h)=>[Math.max(4,Math.min(x,innerWidth-w-4)),Math.max(4,Math.min(y,innerHeight-h-4))];const overlap=(x,y,w,h,r)=>Math.max(0,Math.min(x+w,r.right)-Math.max(x,r.left))*Math.max(0,Math.min(y+h,r.bottom)-Math.max(y,r.top));
+ function layout(){if(tour!==a)return;const t=steps[a.i].node;if(!visible(t)){finish();return}const r=t.getBoundingClientRect(),c=card.getBoundingClientRect(),w=c.width,h=c.height;const l=Math.max(0,r.left),top=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);highlight.hidden=right<=l||bottom<=top;Object.assign(highlight.style,{left:l+'px',top:top+'px',width:Math.max(0,right-l)+'px',height:Math.max(0,bottom-top)+'px'});const candidates=[[r.left,r.bottom+8],[r.left,r.top-h-8],[r.right+8,r.top],[r.left-w-8,r.top],[4,4],[4,innerHeight-h-4]].map(p=>clamp(...p,w,h));if(a.drag)candidates.unshift(clamp(...a.drag,w,h));candidates.sort((p,v)=>overlap(...p,w,h,r)-overlap(...v,w,h,r));const p=candidates[0];card.style.left=p[0]+'px';card.style.top=p[1]+'px'}
+ function show(){a.drag=null;const step=steps[a.i];title.textContent=(a.i+1)+' / '+steps.length+'　'+step.title;desc.textContent=step.desc;back.disabled=a.i===0;next.textContent=a.i===steps.length-1?'完了':'次へ';step.node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});layout()}
+ handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;const r=card.getBoundingClientRect();a.pointer={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};handle.setPointerCapture(e.pointerId);e.preventDefault()});handle.addEventListener('pointermove',e=>{if(a.pointer?.id!==e.pointerId)return;a.drag=[e.clientX-a.pointer.dx,e.clientY-a.pointer.dy];layout()});const release=e=>{if(a.pointer?.id===e.pointerId){a.pointer=null;if(handle.hasPointerCapture(e.pointerId))handle.releasePointerCapture(e.pointerId)}};handle.addEventListener('pointerup',release);handle.addEventListener('pointercancel',release);handle.addEventListener('lostpointercapture',()=>a.pointer=null);
+ handle.addEventListener('keydown',e=>{const d={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[e.key];if(!d)return;e.preventDefault();const r=card.getBoundingClientRect();a.drag=[r.left+d[0],r.top+d[1]];layout()});
+ a.layout=layout;a.key=e=>{if(e.key==='Escape'){e.preventDefault();finish()}};a.outside=e=>{if(!card.contains(e.target)&&e.target.closest('a,button,input,select,textarea'))finish()};document.addEventListener('keydown',a.key,true);document.addEventListener('click',a.outside,true);window.addEventListener('resize',layout);window.addEventListener('scroll',layout,true);show();handle.focus({preventScroll:true})}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
