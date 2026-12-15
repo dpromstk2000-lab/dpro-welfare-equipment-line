@@ -20,3 +20,37 @@ body.welfare-r1 .welfare-r1-guides .welfare-r1-inline-guide{position:static!impo
 @media(max-width:900px){body.welfare-r1 .owner-layout{grid-template-columns:1fr}body.welfare-r1 .side-menu{position:static;max-height:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.welfare-r1-guides{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}.welfare-r1-guides small{grid-column:1/-1}}
 @media(max-width:480px){body.welfare-r1 main.page{width:calc(100% - 16px)}body.welfare-r1 [data-protected-area]>.hero{padding:14px}.welfare-r1-days{gap:2px}.welfare-r1-days button{font-size:11px;padding:4px 1px}.welfare-r1-controls{gap:5px}.welfare-r1-calendar .schedule-row{min-width:0;overflow-wrap:anywhere}}
 @media print{.welfare-r1-controls,.welfare-r1-guides{display:none!important}}
+
+/* R13C management shell: sidebar begins alongside the first business screen.
+   Only the existing authenticated owner and operations layouts are affected. */
+body.welfare-r1 .welfare-admin-shell{margin-top:0;display:grid;grid-template-columns:244px minmax(0,1fr);gap:20px;align-items:start;min-width:0}
+body.welfare-r1 .welfare-admin-main{min-width:0;display:flex;flex-direction:column;gap:16px}
+body.welfare-r1 .welfare-admin-main>.section{margin-top:0}
+body.welfare-r1 .welfare-admin-main>.hero{padding:18px 22px;border-radius:14px}
+body.welfare-r1 .welfare-admin-main>.hero h1{font-size:clamp(22px,2.6vw,32px);margin:3px 0 6px}
+body.welfare-r1 .welfare-admin-main>.hero p{font-size:15px}
+body.welfare-r1 .welfare-admin-main>.welfare-r1-controls{margin:0}
+body.welfare-r1 .welfare-admin-main>.grid--4 .metric{min-height:92px;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+body.welfare-r1 .welfare-admin-main>.grid--4 .metric strong{font-size:30px;line-height:1.15;margin:0}
+body.welfare-r1 .welfare-admin-shell>.side-menu{position:sticky;top:88px;display:flex;flex-direction:column;gap:4px;align-self:start;min-width:0;max-height:calc(100dvh - 100px);overflow:auto;overscroll-behavior:contain;background:#162b38;color:#fff;border:1px solid #263f4e;border-radius:12px;padding:12px;box-shadow:none}
+.welfare-menu-heading{padding:8px 10px 12px;border-bottom:1px solid #425562;margin-bottom:4px;display:flex;flex-direction:column;gap:2px;line-height:1.4}
+.welfare-menu-heading strong{font-size:19px;color:#fff}.welfare-menu-heading small{font-size:13px;color:#c7d9df}
+body.welfare-r1 .welfare-admin-shell>.side-menu>button[data-tab]{display:block;min-width:0;min-height:44px;margin:0;padding:9px 10px;border-radius:7px;text-align:left;background:transparent;color:#eaf1f4;font-size:16px;font-weight:700;line-height:1.35}
+body.welfare-r1 .welfare-admin-shell>.side-menu>button[data-tab]:hover,body.welfare-r1 .welfare-admin-shell>.side-menu>button[data-tab].is-active{background:#e7f1ef;color:#123d41}
+body.welfare-r1 .welfare-admin-shell .welfare-r1-guides{margin-top:4px;padding-top:8px;border-color:#425562}
+body.welfare-r1 .welfare-admin-shell .welfare-r1-button{min-height:42px;font-size:14px}
+body.welfare-r1 .welfare-admin-shell>.side-menu>#welfareSupportEntry{min-height:44px;margin:4px 0 0;min-width:0;color:#e4f0fc;background:#29475d;border:1px solid #718c9d;font-size:16px;text-align:left}
+body.welfare-r1 .welfare-admin-shell>.side-menu>#welfareSupportEntry:hover{background:#365e79}
+body.welfare-r1 .welfare-admin-shell>.side-menu button:focus-visible,body.welfare-r1 .welfare-admin-shell>.side-menu a:focus-visible{outline:2px solid #9edfff;outline-offset:-2px}
+@media(max-width:1023px){
+ body.welfare-r1 .welfare-admin-shell{grid-template-columns:minmax(0,1fr);gap:12px}
+ body.welfare-r1 .welfare-admin-shell>.side-menu{position:static;max-height:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:6px}
+ .welfare-menu-heading{grid-column:1/-1}
+ body.welfare-r1 .welfare-admin-shell>.side-menu>.welfare-r1-guides,body.welfare-r1 .welfare-admin-shell>.side-menu>a,body.welfare-r1 .welfare-admin-shell>.side-menu>#welfareSupportEntry{grid-column:1/-1}
+ body.welfare-r1 .welfare-admin-shell>.side-menu>button[data-tab]{border:1px solid #425562;min-width:0}
+}
+@media(max-width:480px){body.welfare-r1 .welfare-admin-main>.hero{padding:14px}body.welfare-r1 .welfare-admin-shell>.side-menu{padding:10px}body.welfare-r1 .welfare-admin-main{gap:12px}}
+@media print{body.welfare-r1 .welfare-admin-shell{display:block}body.welfare-r1 .welfare-admin-shell>.side-menu{display:none}}
+body.welfare-r1 main.page:has(.welfare-admin-shell){padding-top:4px}
+body.welfare-r1 main.page:has(.welfare-admin-shell)>#welfare-r1-readonly-notice{margin:4px 0 12px;padding:10px 16px;font-size:14px;line-height:1.5}
+@media(min-width:1024px){body.welfare-r1 .welfare-admin-shell>.side-menu{gap:2px;padding:10px}.welfare-menu-heading{padding:6px 8px 8px;margin-bottom:2px}body.welfare-r1 .welfare-admin-shell .welfare-r1-guides{margin-top:2px;padding-top:6px}}

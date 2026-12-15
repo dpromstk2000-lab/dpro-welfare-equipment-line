@@ -8,7 +8,7 @@
   <title>運用設定・最終確認｜DPRO 福祉用具レンタル・販売 LINE</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="tutorial.css?v=20261215-r13c">
-  <link rel="stylesheet" href="welfare-brush-r1.css?v=20261203-r1">
+  <link rel="stylesheet" href="welfare-brush-r1.css?v=20261215-r13c-layout">
 </head>
 <body>
 <header class="site-header">
@@ -49,6 +49,19 @@
   </section>
 
   <section data-protected-area hidden>
+    <section class="section welfare-admin-shell owner-layout operations-layout" data-tabs>
+      <aside class="side-menu" aria-label="業務メニュー">
+        <div class="welfare-menu-heading"><strong>運用設定</strong><small>業務メニュー</small></div>
+        <button class="is-active" data-tab="overview">最終チェック</button>
+        <button data-tab="office">事業所設定</button>
+        <button data-tab="staff">スタッフ</button>
+        <button data-tab="permissions">権限設定</button>
+        <button data-tab="notifications">LINE通知</button>
+        <button data-tab="documents">帳票一覧</button>
+        <button data-tab="audit">監査ログ</button>
+      </aside>
+
+      <div class="welfare-admin-main">
     <section class="hero">
       <p class="eyebrow">FINAL OPERATIONS</p>
       <h1>事業所設定・権限・通知・帳票を一画面で管理</h1>
@@ -74,18 +87,6 @@
       <article class="card metric"><span>通知文面</span><strong id="launch-template-count">－</strong><span>件</span></article>
     </section>
 
-    <section class="section owner-layout operations-layout" data-tabs>
-      <aside class="side-menu">
-        <button class="is-active" data-tab="overview">最終チェック</button>
-        <button data-tab="office">事業所設定</button>
-        <button data-tab="staff">スタッフ</button>
-        <button data-tab="permissions">権限設定</button>
-        <button data-tab="notifications">LINE通知</button>
-        <button data-tab="documents">帳票一覧</button>
-        <button data-tab="audit">監査ログ</button>
-      </aside>
-
-      <div>
         <section class="panel" data-panel="overview">
           <article class="card">
             <div class="split-heading">
