@@ -1,0 +1,130 @@
+name: WELFARE proposal isolated capture 20261216
+on:
+  push:
+    branches: [proposal-welfare-capture-20261216]
+    paths: ['.github/workflows/welfare-proposal-capture-20261216.yml']
+permissions:
+  contents: read
+concurrency:
+  group: welfare-proposal-capture-20261216
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.repository == 'dpromstk2000-lab/dpro-welfare-equipment-line' && github.ref == 'refs/heads/proposal-welfare-capture-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BASE_SHA: 739e3b05a44c1c6b26e78b050c2cc7f85207456e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 739e3b05a44c1c6b26e78b050c2cc7f85207456e
+          persist-credentials: false
+      - name: Verify source baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test "$(git status --porcelain)" = ""
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated capture dependencies
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Capture exact baseline with network namespace and mock API
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/welfare-capture-evidence"
+          cat > "$RUNNER_TEMP/welfare-capture.py" <<'PYTHON'
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          import datetime, json, mimetypes, os, re, hashlib, sys
+          root=Path(sys.argv[1]).resolve(); out=Path(sys.argv[2]).resolve(); out.mkdir(parents=True,exist_ok=True)
+          origin='http://welfare-qa.invalid'; api='dpro-welfare-equipment-line-api.dpromstk2000.workers.dev'; office_code='dpro_welfare_equipment_demo'; token='isolated-capture-token'
+          today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat()
+          client={'id':'11111111-1111-4111-8111-111111111111','client_id':'11111111-1111-4111-8111-111111111111','client_number':'QA-001','client_name':'架空 利用者A','phone':'00000000000','address':'架空住所','birth_date':'1945-01-01'}
+          staff={'id':'22222222-2222-4222-8222-222222222222','staff_code':'ST003','staff_name':'架空 配送担当','role':'delivery','is_active':True,'display_order':10,'permissions':[],'access_account':None}
+          office={'office_code':office_code,'office_name':'架空 福祉用具事業所','timezone':'Asia/Tokyo','is_demo':True,'production_guard':True,'is_active':True,'default_visit_minutes':30}
+          settings={'business_hours':{},'closed_dates':[],'notification_settings':{},'document_settings':{}}
+          visit={'id':'33333333-3333-4333-8333-333333333333','start_at':today+'T09:00:00+09:00','visit_type':'monitoring','status':'scheduled','clients':client}
+          product={'id':'44444444-4444-4444-8444-444444444444','product_name':'架空 車いす','model_name':'標準車いす','product_code':'QA-WC','is_active':True}
+          asset={'id':'55555555-5555-4555-8555-555555555555','asset_code':'QA-0001','asset_number':'QA-0001','status':'available','product_models':product,'product_model':product,'product_model_id':product['id']}
+          plan={'id':'66666666-6666-4666-8666-666666666666','plan_number':'QA-P001','status':'draft','clients':client,'client_id':client['id'],'plan_date':today}
+          delivery={'id':'77777777-7777-4777-8777-777777777777','delivery_number':'QA-D001','status':'planned','visit_id':visit['id'],'visits':visit,'clients':client}
+          contract={'id':'88888888-8888-4888-8888-888888888888','contract_number':'QA-C001','status':'draft','clients':client,'client_id':client['id'],'start_date':today}
+          empty={'clients':[],'staff':[],'care_managers':[],'vehicles':[],'inquiries':[],'categories':[],'products':[],'assets':[],'stock':[],'plans':[],'contracts':[],'visits':[],'deliveries':[],'cycles':[],'invoices':[],'monitoring_tasks':[],'monitorings':[],'service_requests':[],'repairs':[],'exchanges':[],'returns':[],'rental_periods':[],'cases':[],'assessments':[],'items':[],'counts':{}}
+          data={
+          '/admin/dashboard':{'office':office,'jst_date':today,'counts':{'open_inquiries':1,'today_visits':1,'monitoring_due_within_14_days':2,'open_repairs':1},'visits':[visit]},
+          '/admin/inquiries':{'inquiries':[]},'/admin/staff':{'staff':[staff]},'/admin/care-managers':{'care_managers':[]},'/admin/vehicles':{'vehicles':[]},'/admin/inventory/summary':{'counts':{}},'/admin/product-categories':{'categories':[]},'/admin/products':{'products':[product]},'/admin/assets':{'assets':[asset]},'/admin/sale-stock':{'stock':[]},'/admin/plans':{'plans':[plan]},'/admin/contracts':{'contracts':[contract]},'/admin/deliveries':{'deliveries':[delivery]},'/admin/aftercare/summary':{'counts':{}},'/admin/aftercare/visits':{'visits':[visit]},'/admin/aftercare/processing-assets':{'assets':[asset]},'/admin/billing/summary':{'cycle':{},'arrears':{'unpaid_total':0,'overdue_invoice_count':0}},'/admin/billing/settings':{'settings':{}},'/admin/billing/cycles':{'cycles':[]},'/admin/settings':{'office':office,'settings':settings},'/admin/operations/summary':{'office':office,'settings':settings,'launch_check':{'ok':False,'critical_count':0,'warning_count':1,'critical':[],'warnings':[{'label':'架空QA','code':'QA'}],'counts':{'active_staff':1,'notification_templates':0}},'recent_launch_checks':[],'line_push_configured':False},'/admin/operations/staff':{'staff':[staff]},'/admin/operations/permissions':{'catalog':[],'role_permissions':[]},'/admin/notifications/templates':{'templates':[]},'/admin/notifications/queue':{'queue':[]},'/admin/operations/documents':{'registry':[],'recent':{'plans':[],'contracts':[],'invoices':[]}},'/admin/operations/audit':{'audit_logs':[]},'/admin/planning/workspace':{'client':client,'cases':[],'assessments':[],'plans':[]},'/admin/aftercare/workspace':{'client':client,**empty}}
+          results=[]; events=[]
+          def capture(browser,name,file,width,height,tab=None,role=None):
+           ctx=browser.new_context(viewport={'width':width,'height':height},service_workers='block',locale='ja-JP',timezone_id='Asia/Tokyo'); page=ctx.new_page(); errors=[]; unknown=[]; start=len(events)
+           page.on('pageerror',lambda e:errors.append(str(e)))
+           def route(r):
+            u=urlsplit(r.request.url); method=r.request.method; path=u.path
+            def record(action): events.append({'capture':name,'method':method,'host':u.hostname,'path':path,'action':action})
+            if u.hostname=='welfare-qa.invalid' and method=='GET':
+             p=(root/path.lstrip('/')).resolve()
+             if root in p.parents and p.is_file():
+              record('local-source'); return r.fulfill(status=200,content_type=mimetypes.guess_type(p.name)[0] or 'application/octet-stream',body=p.read_bytes())
+             record('local-missing'); return r.fulfill(status=404,body='missing')
+            if u.hostname!=api:
+             record('external-blocked'); return r.abort()
+            cors={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,Authorization,X-Office-Code'}
+            def answer(obj,status=200): return r.fulfill(status=status,headers=cors,json=obj)
+            if method=='OPTIONS': record('mock-preflight'); return r.fulfill(status=204,headers=cors)
+            if method=='POST' and path in ['/admin/login','/staff/login']:
+             actor={'role':'owner','auth_type':'admin','permissions':['*']} if path=='/admin/login' else {'role':'delivery','auth_type':'staff','staff_id':staff['id'],'permissions':['*']}
+             body=r.request.post_data_json or {}; valid=body.get('office_code')==office_code and ((path=='/admin/login' and body.get('admin_code')=='1234') or (path=='/staff/login' and body.get('staff_code')=='ST003' and body.get('pin')=='3333'))
+             record('mock-auth'); return answer({'ok':True,'token':token,'actor':actor,'office':office} if valid else {'ok':False,'error':{'message':'架空認証失敗'}},200 if valid else 401)
+            if method=='POST' and path=='/clients/search': record('mock-read-search'); return answer({'ok':True,'candidates':[client]})
+            if method!='GET': record('mutation-blocked'); return answer({'ok':False,'error':{'message':'隔離撮影・書込禁止'}},403)
+            if path not in data:
+             unknown.append(path); record('unmodeled-get-blocked'); return answer({'ok':False,'error':{'message':'未定義の模擬API'}},404)
+            record('mock-get'); return answer({'ok':True,**data[path]})
+           ctx.route('**/*',route)
+           ctx.route_web_socket('**/*',lambda ws:ws.close())
+           try:
+            page.goto(origin+'/'+file,wait_until='domcontentloaded'); page.wait_for_timeout(350)
+            if role=='admin':
+             gate=page.locator('[data-protected-area]'); assert gate.count(), 'protected area missing'; page.locator('#welfareQuickLogin').click(timeout=5000); gate.first.wait_for(state='visible',timeout=10000)
+            elif role=='staff':
+             page.locator('#welfareQuickLogin').click(timeout=5000); page.wait_for_url('**/staff.html*',timeout=10000); page.locator('[data-protected-area]').first.wait_for(state='visible',timeout=10000)
+            if tab:
+             page.locator(f'[data-tab="{tab}"]').first.click(timeout=5000); page.locator(f'[data-panel="{tab}"]').first.wait_for(state='visible',timeout=5000)
+            page.wait_for_timeout(1200); page.evaluate('document.fonts.ready'); visible=page.locator('body').inner_text(); assert len(visible.strip())>40,'empty page'; assert not errors,repr(errors); assert not unknown,repr(unknown)
+            p=out/(name+'.png'); page.screenshot(path=str(p),full_page=True,animations='disabled'); results.append({'name':name,'page':file,'tab':tab,'role':role,'viewport':[width,height],'status':'PASS','sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'data':'synthetic mock; visual capture only','title':page.title()})
+           except Exception as e:
+            page.screenshot(path=str(out/(name+'.FAILED.png')),full_page=True);results.append({'name':name,'page':file,'tab':tab,'status':'FAIL','error':str(e),'unknown':unknown,'browser_errors':errors})
+           finally: ctx.close()
+           print(results[-1],flush=True)
+          with sync_playwright() as p:
+           browser=p.chromium.launch(headless=True,args=['--no-sandbox','--disable-background-networking','--disable-sync'])
+           for name,file,w,h,tab,role in [('01-member','member.html',390,844,None,None),('02-inquiry','inquiry.html',390,844,None,None),('03-owner-entry','owner.html',1440,1000,None,None),('04-owner-dashboard','owner.html',1440,1000,'dashboard','admin'),('05-owner-clients','owner.html',1440,1000,'clients','admin'),('06-owner-plans','owner.html',1440,1000,'plans','admin'),('07-owner-assets','owner.html',1440,1000,'assets','admin'),('08-owner-visits','owner.html',1440,1000,'visits','admin'),('09-owner-monitoring','owner.html',1440,1000,'monitoring','admin'),('10-owner-billing','owner.html',1440,1000,'billing','admin'),('11-owner-settings','owner.html',1440,1000,'settings','admin'),('12-ipad','owner-ipad.html',1024,768,None,'admin'),('13-planning','planning.html',1440,1000,None,'admin'),('14-contract','contract.html',1440,1000,None,'admin'),('15-staff-entry','staff-login.html',390,844,None,None),('16-staff','staff-login.html',390,844,None,'staff'),('17-aftercare','aftercare.html',1440,1000,None,'admin'),('18-billing','billing.html',1440,1000,None,'admin'),*[(f'19-operations-{t}','operations.html',1440,1000,t,'admin') for t in ['overview','office','staff','permissions','notifications','documents','audit']],('20-guide','guide-center.html',1440,1000,None,None)]:
+            capture(browser,name,file,w,h,tab,role)
+           browser.close()
+          report={'baseline':os.environ.get('BASE_SHA'),'branch':os.environ.get('GITHUB_REF_NAME'),'run_id':os.environ.get('GITHUB_RUN_ID'),'captured_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'pass':sum(x['status']=='PASS' for x in results),'fail':sum(x['status']=='FAIL' for x in results),'results':results,'limitations':'Mock API; visual capture only; failed images not for publication; no live auth or business write QA.'}
+          (out/'capture-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));(out/'network-events.json').write_text(json.dumps(events,ensure_ascii=False,indent=2));print('TOTAL',report['pass'],'PASS',report['fail'],'FAIL')
+          if report['fail']: sys.exit(1)
+          PYTHON
+          python -m py_compile "$RUNNER_TEMP/welfare-capture.py"
+          # Run as the runner user inside a network namespace with no external interfaces.
+          # The browser reads source files exclusively through Playwright route.fulfill.
+          sudo --preserve-env=BASE_SHA,GITHUB_REF_NAME,GITHUB_RUN_ID,HOME,PATH,PLAYWRIGHT_BROWSERS_PATH unshare --net -- runuser -u "$(id -un)" -- "$(command -v python)" "$RUNNER_TEMP/welfare-capture.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/welfare-capture-evidence"
+      - name: Confirm source unchanged
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test "$(git status --porcelain)" = ""
+      - name: Upload isolated capture evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WELFARE-PROPOSAL-CAPTURE-20261216
+          path: ${{ runner.temp }}/welfare-capture-evidence/
+          if-no-files-found: error
+          retention-days: 14
